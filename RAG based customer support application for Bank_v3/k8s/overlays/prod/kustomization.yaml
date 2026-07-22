@@ -1,0 +1,29 @@
+# k8s/overlays/prod/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: bankrag-prod
+
+resources:
+  - ../../base
+
+# Production uses full replica counts from base (2 gateway, 2 retriever, etc.)
+images:
+  - name: bankrag-gateway
+    newName: REGISTRY/PROJECT/bankrag/gateway
+    newTag: latest
+  - name: bankrag-retriever
+    newName: REGISTRY/PROJECT/bankrag/retriever
+    newTag: latest
+  - name: bankrag-generator
+    newName: REGISTRY/PROJECT/bankrag/generator
+    newTag: latest
+  - name: bankrag-guardrail
+    newName: REGISTRY/PROJECT/bankrag/guardrail
+    newTag: latest
+  - name: bankrag-ingestion
+    newName: REGISTRY/PROJECT/bankrag/ingestion
+    newTag: latest
+
+commonAnnotations:
+  environment: prod

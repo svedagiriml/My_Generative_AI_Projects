@@ -1,0 +1,48 @@
+# evaluation/eval_questions.yaml
+# Sample evaluation questions for BankRAG RAGAS evaluation.
+# Add your own questions + ground_truth answers here.
+# ground_truth is used for context_recall metric only.
+
+- question: "What is the maximum tenure for a home loan?"
+  ground_truth: "The maximum tenure for a home loan is 30 years, subject to the borrower's retirement age."
+
+- question: "What is the minimum CIBIL score required for a personal loan?"
+  ground_truth: "Most banks require a minimum CIBIL score of 700 to 750 for personal loan approval."
+
+- question: "What documents are needed to apply for a car loan?"
+  ground_truth: >
+    Documents required for a car loan include: identity proof (Aadhaar/PAN/Passport),
+    address proof, income proof (salary slips, Form 16, ITR), bank statements
+    for the last 6 months, and the vehicle proforma invoice.
+
+- question: "Can I foreclose my home loan before the tenure ends?"
+  ground_truth: >
+    Yes, home loans can be foreclosed. As per RBI circular, banks cannot levy
+    prepayment penalties on floating-rate home loans taken by individual borrowers.
+
+- question: "What is the maximum loan-to-value ratio for a home loan?"
+  ground_truth: "Banks can finance up to 90% of the property value for loans up to ₹30 lakh, 80% for loans between ₹30 lakh and ₹75 lakh, and 75% for loans above ₹75 lakh."
+
+- question: "What is the interest rate for an education loan?"
+  ground_truth: "Education loan interest rates typically range from 8% to 15% per annum depending on the loan amount, institution, and the borrower's profile."
+
+- question: "Is there a moratorium period for education loans?"
+  ground_truth: "Yes, education loans have a moratorium period covering the course duration plus 6 months to 1 year after completion, during which EMI payment can be deferred."
+
+- question: "What is a loan against property?"
+  ground_truth: >
+    A loan against property (LAP) is a secured loan where the borrower mortgages
+    their residential or commercial property to obtain funds. The loan amount
+    is typically 50%–70% of the property's market value.
+
+- question: "What happens if I miss an EMI payment?"
+  ground_truth: >
+    Missing an EMI results in a late payment fee, a negative impact on your
+    CIBIL score, and possible penal interest charges. Repeated defaults can
+    lead to the loan being classified as an NPA.
+
+- question: "What is the difference between fixed and floating interest rates?"
+  ground_truth: >
+    A fixed interest rate remains constant throughout the loan tenure, providing
+    payment predictability. A floating rate varies with market benchmarks (like
+    the repo rate), meaning EMIs can increase or decrease over time.

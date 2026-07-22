@@ -1,0 +1,33 @@
+# k8s/base/gateway/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: bankrag-gateway
+  namespace: bankrag
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'    # enable NEG for GKE Ingress
+spec:
+  selector:
+    app: bankrag-gateway
+  ports:
+    - port: 80
+      targetPort: 8000
+      name: http
+  type: ClusterIP
+---
+# GKE Ingress — provisions a GCP L7 HTTPS Load Balancer
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bankrag-ingress
+  namespace: bankrag
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.global-static-ip-name: "bankrag-ip"
+    networking.gke.io/managed-certificates: "bankrag-cert"
+spec:
+  defaultBackend:
+    service:
+      name: bankrag-gateway
+      port:
+        number: 80

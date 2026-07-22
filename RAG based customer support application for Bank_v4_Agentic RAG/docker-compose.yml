@@ -1,0 +1,64 @@
+version: "3.9"
+# BankRAG v4 — local development
+# Production: use k8s/ manifests
+
+services:
+
+  neo4j:
+    image: neo4j:5.18-community
+    container_name: bankrag-neo4j
+    ports:
+      - "7474:7474"   # Browser UI
+      - "7687:7687"   # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/bankrag2024
+      NEO4J_PLUGINS: '["apoc"]'
+    volumes:
+      - neo4j_data:/data
+      - ./graph/schema:/import
+    networks: [bankrag]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: bankrag-ollama
+    ports: ["11434:11434"]
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [bankrag]
+    deploy:
+      resources:
+        limits:
+          memory: 10g
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: bankrag-api
+    ports: ["8000:8000"]
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      OLLAMA_BASE_URL: http://ollama:11434
+      CHROMA_PERSIST_DIR: /data/chroma_db
+      CDC_STATE_FILE: /data/cdc_state.json
+    env_file: [.env]
+    volumes:
+      - ./data:/data
+    depends_on: [neo4j, ollama]
+    networks: [bankrag]
+
+  frontend:
+    image: nginx:alpine
+    container_name: bankrag-ui
+    ports: ["3000:80"]
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    networks: [bankrag]
+
+networks:
+  bankrag:
+    driver: bridge
+
+volumes:
+  neo4j_data:
+  ollama_models:

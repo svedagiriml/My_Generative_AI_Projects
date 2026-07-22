@@ -1,0 +1,97 @@
+# k8s/base/retriever/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bankrag-retriever
+  namespace: bankrag
+  labels:
+    app: bankrag-retriever
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: bankrag-retriever
+  template:
+    metadata:
+      labels:
+        app: bankrag-retriever
+    spec:
+      serviceAccountName: bankrag-sa
+      containers:
+        - name: retriever
+          image: bankrag-retriever:latest
+          ports:
+            - containerPort: 8001
+          envFrom:
+            - configMapRef:
+                name: bankrag-config
+          env:
+            - name: CHROMA_PERSIST_DIR
+              value: /data/chroma_db
+            - name: CHUNK_LOG_FILE
+              value: /data/logs/retrieved_chunks.jsonl
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"       # BGE model + ChromaDB index in memory
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+          volumeMounts:
+            - name: chroma-data
+              mountPath: /data/chroma_db
+            - name: logs
+              mountPath: /data/logs
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 60    # allow model warm-up
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 30
+            periodSeconds: 15
+      volumes:
+        - name: chroma-data
+          persistentVolumeClaim:
+            claimName: bankrag-chroma-pvc
+            readOnly: true             # retriever reads only
+        - name: logs
+          persistentVolumeClaim:
+            claimName: bankrag-logs-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bankrag-retriever
+  namespace: bankrag
+spec:
+  selector:
+    app: bankrag-retriever
+  ports:
+    - port: 8001
+      targetPort: 8001
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bankrag-retriever-hpa
+  namespace: bankrag
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: bankrag-retriever
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

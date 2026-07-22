@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+data/chroma_db/
+data/pdfs/*.pdf
+data/logs/
+*.log
+.DS_Store
+.idea/
+.vscode/
+notebooks/.ipynb_checkpoints/
+evaluation/results/
+/tmp/bankrag_pids.txt

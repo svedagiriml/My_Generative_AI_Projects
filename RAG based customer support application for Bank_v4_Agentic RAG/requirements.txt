@@ -1,0 +1,48 @@
+# ── Web framework ─────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9
+httpx==0.27.0
+
+# ── Settings / config ─────────────────────────────────────
+pydantic==2.7.1
+pydantic-settings==2.2.1
+python-dotenv==1.0.1
+
+# ── LangChain + LangGraph ─────────────────────────────────
+langchain==0.2.1
+langchain-community==0.2.1
+langchain-chroma==0.1.1
+langchain-core==0.2.1
+langgraph==0.1.19          # LangGraph agent orchestration
+
+# ── Free local embeddings ─────────────────────────────────
+sentence-transformers==3.0.0
+torch==2.3.0
+
+# ── Free local LLM (Ollama) ───────────────────────────────
+# Install: https://ollama.ai  →  ollama pull mistral
+
+# ── ChromaDB vector store ─────────────────────────────────
+chromadb==0.5.0
+
+# ── Neo4j knowledge graph ─────────────────────────────────
+neo4j==5.20.0              # official Python driver
+
+# ── PDF parsing ───────────────────────────────────────────
+pdfplumber==0.11.0
+pypdf==4.2.0
+
+# ── Web search tool (optional) ────────────────────────────
+duckduckgo-search==5.3.0
+
+# ── Evaluation ────────────────────────────────────────────
+ragas==0.1.9
+datasets==2.19.0
+
+# ── Monitoring ────────────────────────────────────────────
+langsmith==0.1.63
+
+# ── Utilities ─────────────────────────────────────────────
+pyyaml==6.0.1
+tiktoken==0.7.0

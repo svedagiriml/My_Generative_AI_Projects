@@ -1,0 +1,17 @@
+# k8s/base/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - shared/namespace.yaml
+  - shared/storage.yaml
+  - gateway/deployment.yaml
+  - gateway/service.yaml
+  - retriever/deployment.yaml
+  - generator/deployment.yaml
+  - guardrail/deployment.yaml
+  - ingestion/deployment.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: bankrag
+  app.kubernetes.io/managed-by: kustomize

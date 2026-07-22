@@ -1,0 +1,99 @@
+version: "3.9"
+# ── BankRAG v3 — Local development docker-compose ─────────────────────────────
+# For GKE deployment use: k8s/ manifests via kubectl / kustomize
+# For local dev/testing:  docker-compose up --build
+
+services:
+  retriever:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.retriever
+    container_name: bankrag-retriever
+    ports: ["8001:8001"]
+    environment:
+      CHROMA_PERSIST_DIR: /data/chroma_db
+      CHUNK_LOG_FILE: /data/logs/retrieved_chunks.jsonl
+    env_file: [.env]
+    volumes:
+      - ./data/chroma_db:/data/chroma_db
+      - ./data/logs:/data/logs
+    networks: [bankrag]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: bankrag-ollama
+    ports: ["11434:11434"]
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [bankrag]
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+
+  generator:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.generator
+    container_name: bankrag-generator
+    ports: ["8002:8002"]
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+    env_file: [.env]
+    depends_on: [ollama]
+    networks: [bankrag]
+
+  guardrail:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.guardrail
+    container_name: bankrag-guardrail
+    ports: ["8003:8003"]
+    env_file: [.env]
+    networks: [bankrag]
+
+  ingestion:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ingestion
+    container_name: bankrag-ingestion
+    ports: ["8004:8004"]
+    environment:
+      CHROMA_PERSIST_DIR: /data/chroma_db
+      CDC_STATE_FILE: /data/cdc_state.json
+    env_file: [.env]
+    volumes:
+      - ./data/chroma_db:/data/chroma_db
+      - ./data/pdfs:/data/pdfs
+    networks: [bankrag]
+
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gateway
+    container_name: bankrag-gateway
+    ports: ["8000:8000"]
+    environment:
+      RETRIEVER_URL: http://retriever:8001
+      GENERATOR_URL: http://generator:8002
+      GUARDRAIL_URL: http://guardrail:8003
+      INGESTION_URL: http://ingestion:8004
+    env_file: [.env]
+    depends_on: [retriever, generator, guardrail, ingestion]
+    networks: [bankrag]
+
+  frontend:
+    image: nginx:alpine
+    container_name: bankrag-ui
+    ports: ["3000:80"]
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on: [gateway]
+    networks: [bankrag]
+
+networks:
+  bankrag:
+    driver: bridge
+
+volumes:
+  ollama_models:

@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BankRAG — Loan Support Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --navy: #0a1628;
+    --navy-light: #112240;
+    --navy-mid: #1a3a5c;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --cream: #f5f0e8;
+    --cream-dark: #e8e0d0;
+    --text: #1a1a2e;
+    --text-muted: #6b7280;
+    --white: #ffffff;
+    --success: #10b981;
+    --error: #ef4444;
+    --shadow: 0 20px 60px rgba(10,22,40,0.15);
+    --shadow-sm: 0 4px 16px rgba(10,22,40,0.08);
+    --radius: 16px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--navy);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  /* ── Background texture ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(201,168,76,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 80% 90%, rgba(26,58,92,0.6) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 10;
+    background: rgba(10,22,40,0.95);
+    border-bottom: 1px solid rgba(201,168,76,0.2);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 70px;
+    backdrop-filter: blur(20px);
+  }
+
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .brand-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .brand-text h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    color: var(--white);
+    letter-spacing: 0.3px;
+  }
+
+  .brand-text p {
+    font-size: 11px;
+    color: var(--gold);
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .header-status {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--cream-dark);
+  }
+
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 8px var(--success);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  /* ── Main layout ── */
+  .app {
+    position: relative; z-index: 1;
+    flex: 1; display: flex; flex-direction: column;
+    max-width: 900px; width: 100%;
+    margin: 0 auto;
+    padding: 24px 20px;
+    height: calc(100vh - 70px);
+  }
+
+  /* ── Suggested Questions ── */
+  .suggestions {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .suggestions-label {
+    width: 100%;
+    font-size: 11px;
+    color: rgba(201,168,76,0.7);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .chip {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(201,168,76,0.2);
+    color: var(--cream);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .chip:hover {
+    background: rgba(201,168,76,0.12);
+    border-color: rgba(201,168,76,0.5);
+    color: var(--gold-light);
+    transform: translateY(-1px);
+  }
+
+  /* ── Chat window ── */
+  .chat-window {
+    flex: 1;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(201,168,76,0.1);
+    border-radius: var(--radius);
+    overflow-y: auto;
+    padding: 24px;
+    display: flex; flex-direction: column; gap: 20px;
+    scroll-behavior: smooth;
+    margin-bottom: 16px;
+  }
+
+  .chat-window::-webkit-scrollbar { width: 4px; }
+  .chat-window::-webkit-scrollbar-track { background: transparent; }
+  .chat-window::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.2); border-radius: 4px; }
+
+  /* ── Messages ── */
+  .message { display: flex; gap: 12px; animation: fadeUp 0.3s ease; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0;
+  }
+
+  .message.user .avatar {
+    background: linear-gradient(135deg, var(--navy-mid), var(--navy-light));
+    border: 1px solid rgba(201,168,76,0.3);
+    color: var(--gold);
+    font-size: 14px;
+  }
+
+  .message.assistant .avatar {
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    color: var(--navy);
+  }
+
+  .bubble {
+    max-width: 75%;
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    line-height: 1.65;
+    font-size: 14px;
+  }
+
+  .message.user .bubble {
+    background: linear-gradient(135deg, #1a3a5c, #0f2744);
+    color: var(--cream);
+    border-bottom-right-radius: 4px;
+    border: 1px solid rgba(201,168,76,0.15);
+  }
+
+  .message.assistant .bubble {
+    background: rgba(255,255,255,0.06);
+    color: var(--cream);
+    border-bottom-left-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  /* Sources */
+  .sources {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .sources-label {
+    font-size: 10px;
+    color: var(--gold);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .source-item {
+    display: flex; align-items: flex-start; gap: 8px;
+    font-size: 11px;
+    color: rgba(245,240,232,0.55);
+    margin-bottom: 4px;
+    line-height: 1.4;
+  }
+
+  .source-item::before {
+    content: '📄';
+    font-size: 10px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* Typing indicator */
+  .typing-indicator {
+    display: flex; gap: 4px; align-items: center;
+    padding: 4px 0;
+  }
+
+  .typing-indicator span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--gold);
+    animation: bounce 1.2s infinite;
+  }
+
+  .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-6px); opacity: 1; }
+  }
+
+  /* Welcome state */
+  .welcome {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; gap: 12px;
+    padding: 40px;
+    color: rgba(245,240,232,0.4);
+  }
+
+  .welcome-icon { font-size: 48px; }
+
+  .welcome h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 24px;
+    color: rgba(245,240,232,0.7);
+    font-weight: 600;
+  }
+
+  .welcome p { font-size: 14px; max-width: 380px; line-height: 1.6; }
+
+  /* ── Input area ── */
+  .input-area {
+    display: flex; gap: 10px; align-items: flex-end;
+  }
+
+  .input-wrap {
+    flex: 1;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 14px;
+    transition: border-color 0.2s;
+    display: flex; align-items: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .input-wrap:focus-within {
+    border-color: rgba(201,168,76,0.6);
+    background: rgba(255,255,255,0.08);
+  }
+
+  #userInput {
+    flex: 1;
+    background: transparent;
+    border: none; outline: none;
+    color: var(--cream);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    resize: none;
+    max-height: 120px;
+    line-height: 1.5;
+  }
+
+  #userInput::placeholder { color: rgba(245,240,232,0.3); }
+
+  .send-btn {
+    width: 40px; height: 40px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    border: none; border-radius: 10px;
+    cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    color: var(--navy);
+  }
+
+  .send-btn:hover { transform: scale(1.05); box-shadow: 0 4px 20px rgba(201,168,76,0.4); }
+  .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .api-status {
+    font-size: 11px;
+    color: var(--error);
+    text-align: center;
+    padding: 4px 0;
+    display: none;
+  }
+
+  /* ── Loan type badges ── */
+  .loan-badge {
+    display: inline-block;
+    background: rgba(201,168,76,0.12);
+    border: 1px solid rgba(201,168,76,0.25);
+    color: var(--gold-light);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="brand">
+    <div class="brand-icon">🏦</div>
+    <div class="brand-text">
+      <h1>BankRAG</h1>
+      <p>Loan Support Assistant</p>
+    </div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Connecting…</span>
+  </div>
+</header>
+
+<!-- App -->
+<div class="app">
+
+  <!-- Suggested questions -->
+  <div class="suggestions">
+    <div class="suggestions-label">Try asking:</div>
+    <button class="chip" onclick="askChip(this)">What is the minimum CIBIL score for a home loan?</button>
+    <button class="chip" onclick="askChip(this)">How much can I borrow for a personal loan?</button>
+    <button class="chip" onclick="askChip(this)">What documents are needed for a car loan?</button>
+    <button class="chip" onclick="askChip(this)">Can I foreclose my home loan early?</button>
+    <button class="chip" onclick="askChip(this)">What is the EMI for a ₹20L loan at 10.5%?</button>
+  </div>
+
+  <!-- Chat window -->
+  <div class="chat-window" id="chatWindow">
+    <div class="welcome" id="welcomeMsg">
+      <div class="welcome-icon">💬</div>
+      <h2>How can I help you today?</h2>
+      <p>Ask me anything about home loans, personal loans, car loans, education loans, or any other banking product.</p>
+    </div>
+  </div>
+
+  <div class="api-status" id="apiStatus">⚠️ Could not reach the API. Make sure the backend is running on port 8000.</div>
+
+  <!-- Input -->
+  <div class="input-area">
+    <div class="input-wrap">
+      <textarea id="userInput" rows="1" placeholder="Ask about home loans, personal loans, eligibility…"
+        oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+    </div>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()" title="Send">➤</button>
+  </div>
+</div>
+
+<script>
+  const API_BASE = 'http://localhost:8000';
+  const chatWindow = document.getElementById('chatWindow');
+  const userInput = document.getElementById('userInput');
+  const sendBtn = document.getElementById('sendBtn');
+  let isLoading = false;
+
+  // ── Health check on load ──────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(4000) });
+      const data = await res.json();
+      document.getElementById('statusDot').style.background = '#10b981';
+      document.getElementById('statusText').textContent =
+        `Online · ${data.vector_store_count} chunks loaded`;
+    } catch {
+      document.getElementById('statusDot').style.background = '#ef4444';
+      document.getElementById('statusDot').style.boxShadow = '0 0 8px #ef4444';
+      document.getElementById('statusText').textContent = 'API offline';
+      document.getElementById('apiStatus').style.display = 'block';
+    }
+  }
+
+  checkHealth();
+
+  // ── Auto-resize textarea ──────────────────────────────────────────
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  function askChip(btn) {
+    userInput.value = btn.textContent;
+    sendMessage();
+  }
+
+  // ── Append message to chat ────────────────────────────────────────
+  function appendMessage(role, content, sources = []) {
+    const welcome = document.getElementById('welcomeMsg');
+    if (welcome) welcome.remove();
+
+    const msg = document.createElement('div');
+    msg.className = `message ${role}`;
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = role === 'user' ? '👤' : '🏦';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    // Loan type badge detection
+    const loanTypes = ['Home Loan', 'Personal Loan', 'Car Loan', 'Education Loan', 'Loan Against Property'];
+    for (const lt of loanTypes) {
+      if (content.toLowerCase().includes(lt.toLowerCase())) {
+        const badge = document.createElement('div');
+        badge.className = 'loan-badge';
+        badge.textContent = lt;
+        bubble.appendChild(badge);
+        break;
+      }
+    }
+
+    const text = document.createElement('div');
+    text.textContent = content;
+    bubble.appendChild(text);
+
+    // Sources
+    if (sources && sources.length > 0) {
+      const srcDiv = document.createElement('div');
+      srcDiv.className = 'sources';
+      const lbl = document.createElement('div');
+      lbl.className = 'sources-label';
+      lbl.textContent = `Sources (${sources.length})`;
+      srcDiv.appendChild(lbl);
+      sources.slice(0, 3).forEach(s => {
+        const item = document.createElement('div');
+        item.className = 'source-item';
+        const score = s.score ? ` · ${(s.score * 100).toFixed(0)}% match` : '';
+        item.textContent = `${s.source}${s.page != null ? ', p.' + (s.page + 1) : ''}${score}`;
+        srcDiv.appendChild(item);
+      });
+      bubble.appendChild(srcDiv);
+    }
+
+    msg.appendChild(avatar);
+    msg.appendChild(bubble);
+    chatWindow.appendChild(msg);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return msg;
+  }
+
+  // ── Typing indicator ──────────────────────────────────────────────
+  function showTyping() {
+    const msg = document.createElement('div');
+    msg.className = 'message assistant';
+    msg.id = 'typingMsg';
+    msg.innerHTML = `
+      <div class="avatar">🏦</div>
+      <div class="bubble">
+        <div class="typing-indicator">
+          <span></span><span></span><span></span>
+        </div>
+      </div>`;
+    chatWindow.appendChild(msg);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+
+  function hideTyping() {
+    const t = document.getElementById('typingMsg');
+    if (t) t.remove();
+  }
+
+  // ── Send message ──────────────────────────────────────────────────
+  async function sendMessage() {
+    const question = userInput.value.trim();
+    if (!question || isLoading) return;
+
+    isLoading = true;
+    sendBtn.disabled = true;
+    userInput.value = '';
+    userInput.style.height = 'auto';
+
+    appendMessage('user', question);
+    showTyping();
+
+    try {
+      const res = await fetch(`${API_BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      hideTyping();
+      appendMessage('assistant', data.answer, data.sources);
+
+    } catch (err) {
+      hideTyping();
+      const errMsg = err.name === 'TimeoutError'
+        ? 'The request timed out. The backend may be loading embeddings.'
+        : `Error: ${err.message}`;
+      appendMessage('assistant', errMsg);
+    } finally {
+      isLoading = false;
+      sendBtn.disabled = false;
+      userInput.focus();
+    }
+  }
+</script>
+</body>
+</html>

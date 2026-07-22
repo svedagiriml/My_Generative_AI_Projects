@@ -1,0 +1,27 @@
+FROM python:3.11-slim AS base
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Guardrail only needs fastapi + pydantic — minimal image
+COPY requirements.txt .
+RUN pip install --no-cache-dir fastapi==0.111.0 uvicorn[standard]==0.29.0 \
+    pydantic==2.7.1 pydantic-settings==2.2.1 python-dotenv==1.0.1 httpx==0.27.0
+
+COPY shared/ ./shared/
+COPY services/guardrail/ ./services/guardrail/
+COPY services/__init__.py ./services/
+
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8003
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8003/health || exit 1
+
+# Guardrail is CPU-light — 4 workers handles burst traffic
+CMD ["uvicorn", "services.guardrail.main:app", "--host", "0.0.0.0", "--port", "8003", "--workers", "4"]

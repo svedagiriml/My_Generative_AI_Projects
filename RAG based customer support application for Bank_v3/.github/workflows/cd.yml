@@ -1,0 +1,170 @@
+# .github/workflows/cd.yml
+# ─────────────────────────────────────────────────────────────────────────────
+# CD Pipeline — deploys to GKE after CI passes
+#
+# Triggers:
+#   - Auto deploy to DEV  on push to main
+#   - Manual approval     to PROD  (environment protection rules)
+#
+# Secrets required:
+#   GCP_PROJECT_ID, GCP_REGION, GCP_SA_KEY (roles: GKE Developer, Secret Manager)
+#   GKE_CLUSTER_DEV, GKE_CLUSTER_PROD
+#   TF_STATE_BUCKET   GCS bucket for Terraform remote state
+#
+# Flow:
+#   1. Authenticate to GCP
+#   2. Get GKE credentials
+#   3. Render K8s manifests with correct image tags (kustomize)
+#   4. kubectl apply to the target namespace
+#   5. Wait for rollout
+#   6. Run smoke test against /health
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: CD — Deploy to GKE
+
+on:
+  push:
+    branches: ["main"]       # auto → dev
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options: [dev, prod]
+      image_tag:
+        description: "Image tag to deploy (leave blank for latest)"
+        required: false
+
+env:
+  REGISTRY: ${{ secrets.GCP_REGION }}-docker.pkg.dev
+  IMAGE_PREFIX: ${{ secrets.GCP_PROJECT_ID }}/bankrag
+
+jobs:
+  # ── Deploy to DEV (automatic) ──────────────────────────────────────────────
+  deploy-dev:
+    name: Deploy → DEV
+    runs-on: ubuntu-latest
+    environment: dev                 # maps to GitHub environment (no approval gate)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Get GKE credentials (DEV)
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ secrets.GKE_CLUSTER_DEV }}
+          location: ${{ secrets.GCP_REGION }}
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Set image tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.image_tag }}" ]; then
+            echo "tag=${{ github.event.inputs.image_tag }}" >> $GITHUB_OUTPUT
+          else
+            SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-8)
+            echo "tag=main-${SHORT_SHA}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install kustomize
+        run: |
+          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+          sudo mv kustomize /usr/local/bin/
+
+      - name: Update image tags in kustomization
+        run: |
+          cd k8s/overlays/dev
+          for svc in gateway retriever generator guardrail ingestion; do
+            kustomize edit set image \
+              bankrag-${svc}=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${svc}:${{ steps.tag.outputs.tag }}
+          done
+
+      - name: Apply to DEV cluster
+        run: |
+          kubectl create namespace bankrag-dev --dry-run=client -o yaml | kubectl apply -f -
+          kustomize build k8s/overlays/dev | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          for svc in gateway retriever generator guardrail ingestion; do
+            kubectl rollout status deployment/bankrag-${svc} \
+              -n bankrag-dev --timeout=300s
+          done
+
+      - name: Smoke test
+        run: |
+          GATEWAY_IP=$(kubectl get svc bankrag-gateway -n bankrag-dev \
+            -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          curl -f "http://${GATEWAY_IP}/health" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          assert data['gateway_status'] in ['ok', 'degraded'], f'Unexpected status: {data}'
+          print('Smoke test passed:', data['gateway_status'])
+          "
+
+  # ── Deploy to PROD (manual approval required) ──────────────────────────────
+  deploy-prod:
+    name: Deploy → PROD
+    runs-on: ubuntu-latest
+    environment: prod                # GitHub environment with required reviewers
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
+    needs: []                        # independent — operator specifies the tag
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Get GKE credentials (PROD)
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ secrets.GKE_CLUSTER_PROD }}
+          location: ${{ secrets.GCP_REGION }}
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Set image tag
+        id: tag
+        run: |
+          echo "tag=${{ github.event.inputs.image_tag || 'latest' }}" >> $GITHUB_OUTPUT
+
+      - name: Install kustomize
+        run: |
+          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+          sudo mv kustomize /usr/local/bin/
+
+      - name: Update image tags in kustomization
+        run: |
+          cd k8s/overlays/prod
+          for svc in gateway retriever generator guardrail ingestion; do
+            kustomize edit set image \
+              bankrag-${svc}=${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/${svc}:${{ steps.tag.outputs.tag }}
+          done
+
+      - name: Apply to PROD cluster
+        run: |
+          kubectl create namespace bankrag-prod --dry-run=client -o yaml | kubectl apply -f -
+          kustomize build k8s/overlays/prod | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          for svc in gateway retriever generator guardrail ingestion; do
+            kubectl rollout status deployment/bankrag-${svc} \
+              -n bankrag-prod --timeout=600s
+          done
+
+      - name: Smoke test PROD
+        run: |
+          GATEWAY_IP=$(kubectl get svc bankrag-gateway -n bankrag-prod \
+            -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          curl -f "http://${GATEWAY_IP}/health"
+          echo "PROD smoke test passed"

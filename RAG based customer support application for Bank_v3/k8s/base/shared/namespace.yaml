@@ -1,0 +1,40 @@
+# k8s/base/shared/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bankrag
+  labels:
+    app.kubernetes.io/part-of: bankrag
+---
+# Kubernetes Service Account bound to GCP SA via Workload Identity
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bankrag-sa
+  namespace: bankrag
+  annotations:
+    iam.gke.io/gcp-service-account: bankrag-gke-sa@PROJECT_ID.iam.gserviceaccount.com
+---
+# ConfigMap for non-sensitive shared config
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bankrag-config
+  namespace: bankrag
+data:
+  CHROMA_COLLECTION_NAME: "bankrag_loans"
+  EMBEDDING_MODEL:         "BAAI/bge-small-en-v1.5"
+  EMBEDDING_DEVICE:        "cpu"
+  OLLAMA_MODEL:            "mistral"
+  TOP_K_RETRIEVAL:         "5"
+  RETRIEVAL_SCORE_THRESHOLD: "0.30"
+  MAX_CHUNK_CHARS:         "1500"
+  MIN_CHUNK_CHARS:         "80"
+  LOG_LEVEL:               "INFO"
+  LOG_RETRIEVED_CHUNKS:    "true"
+  LANGCHAIN_TRACING_V2:    "false"
+  LANGCHAIN_PROJECT:       "bankrag-v3"
+  RETRIEVER_URL:           "http://bankrag-retriever:8001"
+  GENERATOR_URL:           "http://bankrag-generator:8002"
+  GUARDRAIL_URL:           "http://bankrag-guardrail:8003"
+  INGESTION_URL:           "http://bankrag-ingestion:8004"

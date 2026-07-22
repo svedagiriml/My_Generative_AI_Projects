@@ -1,0 +1,72 @@
+# k8s/base/ingestion/deployment.yaml
+# Ingestion runs as a single replica with write-access to both PVCs
+# It's a batch-style service — doesn't need to scale horizontally
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bankrag-ingestion
+  namespace: bankrag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bankrag-ingestion
+  template:
+    metadata:
+      labels:
+        app: bankrag-ingestion
+    spec:
+      serviceAccountName: bankrag-sa
+      containers:
+        - name: ingestion
+          image: bankrag-ingestion:latest
+          ports:
+            - containerPort: 8004
+          envFrom:
+            - configMapRef:
+                name: bankrag-config
+          env:
+            - name: CHROMA_PERSIST_DIR
+              value: /data/chroma_db
+            - name: CDC_STATE_FILE
+              value: /data/cdc_state.json
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"     # PDF parsing + embedding can be memory-intensive
+            limits:
+              cpu: "2000m"
+              memory: "3Gi"
+          volumeMounts:
+            - name: chroma-data
+              mountPath: /data/chroma_db
+            - name: pdf-data
+              mountPath: /data/pdfs
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: chroma-data
+          persistentVolumeClaim:
+            claimName: bankrag-chroma-pvc
+            readOnly: false          # ingestion writes
+        - name: pdf-data
+          persistentVolumeClaim:
+            claimName: bankrag-pdfs-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bankrag-ingestion
+  namespace: bankrag
+spec:
+  selector:
+    app: bankrag-ingestion
+  ports:
+    - port: 8004
+      targetPort: 8004
+  type: ClusterIP

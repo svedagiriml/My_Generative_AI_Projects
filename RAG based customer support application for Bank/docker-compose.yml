@@ -1,0 +1,26 @@
+version: "3.9"
+
+services:
+  bankrag-api:
+    build: .
+    container_name: bankrag-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/data/pdfs:/app/data/pdfs       # mount your PDFs
+      - ./backend/chroma_db:/app/chroma_db        # persist vector store
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+
+  # Optional: serve the frontend on a simple HTTP server
+  bankrag-ui:
+    image: nginx:alpine
+    container_name: bankrag-ui
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - bankrag-api
+    restart: unless-stopped

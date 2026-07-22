@@ -1,0 +1,121 @@
+# k8s/base/generator/deployment.yaml
+# ── Generator + Ollama as a sidecar ──────────────────────────────────────────
+#
+# Architecture decision: Ollama runs as a SIDECAR container in the same Pod
+# as the Generator service. This means:
+#   - Generator talks to Ollama on localhost:11434 (no network hop)
+#   - One Ollama instance per Generator pod (no shared state issues)
+#   - Ollama starts pulling the model on first request (or pre-pulled via initContainer)
+#
+# For production: use a GPU node pool and set resources.limits.nvidia.com/gpu: 1
+# For CPU-only (dev/small-scale): Mistral 7B runs on 4+ vCPU, ~6GB RAM
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bankrag-generator
+  namespace: bankrag
+  labels:
+    app: bankrag-generator
+spec:
+  replicas: 1              # Ollama is memory-heavy; scale conservatively
+  selector:
+    matchLabels:
+      app: bankrag-generator
+  template:
+    metadata:
+      labels:
+        app: bankrag-generator
+    spec:
+      serviceAccountName: bankrag-sa
+
+      # Pre-pull the Ollama model before the generator starts
+      initContainers:
+        - name: model-puller
+          image: ollama/ollama:latest
+          command: ["sh", "-c", "ollama pull mistral && echo 'Model ready'"]
+          env:
+            - name: OLLAMA_HOST
+              value: "http://localhost:11434"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama
+
+      containers:
+        # ── Sidecar: Ollama LLM server ────────────────────────────────────────
+        - name: ollama
+          image: ollama/ollama:latest
+          ports:
+            - containerPort: 11434
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "6Gi"
+            limits:
+              cpu: "4000m"
+              memory: "8Gi"
+              # nvidia.com/gpu: "1"    # uncomment for GPU node pool
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: 11434
+            initialDelaySeconds: 30
+            periodSeconds: 15
+
+        # ── Generator FastAPI service ─────────────────────────────────────────
+        - name: generator
+          image: bankrag-generator:latest
+          ports:
+            - containerPort: 8002
+          envFrom:
+            - configMapRef:
+                name: bankrag-config
+          env:
+            - name: OLLAMA_BASE_URL
+              value: "http://localhost:11434"   # sidecar — localhost
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 45
+            periodSeconds: 15
+
+      volumes:
+        - name: ollama-models
+          emptyDir:
+            medium: ""
+            sizeLimit: "10Gi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bankrag-generator
+  namespace: bankrag
+spec:
+  selector:
+    app: bankrag-generator
+  ports:
+    - port: 8002
+      targetPort: 8002
+  type: ClusterIP

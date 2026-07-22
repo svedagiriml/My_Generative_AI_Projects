@@ -1,0 +1,80 @@
+# k8s/base/guardrail/deployment.yaml
+# Guardrail is the lightest service — pure regex, no ML model, no DB
+# Can scale to many replicas cheaply
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bankrag-guardrail
+  namespace: bankrag
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: bankrag-guardrail
+  template:
+    metadata:
+      labels:
+        app: bankrag-guardrail
+    spec:
+      serviceAccountName: bankrag-sa
+      containers:
+        - name: guardrail
+          image: bankrag-guardrail:latest
+          ports:
+            - containerPort: 8003
+          envFrom:
+            - configMapRef:
+                name: bankrag-config
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bankrag-guardrail
+  namespace: bankrag
+spec:
+  selector:
+    app: bankrag-guardrail
+  ports:
+    - port: 8003
+      targetPort: 8003
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bankrag-guardrail-hpa
+  namespace: bankrag
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: bankrag-guardrail
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

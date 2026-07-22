@@ -1,0 +1,46 @@
+# k8s/base/shared/storage.yaml
+# ── Persistent storage shared between Ingestion and Retriever ─────────────────
+#
+# ChromaDB data and PDF uploads need to persist across pod restarts.
+# Both ingestion (writes) and retriever (reads) mount the same PVC.
+# Using ReadWriteOnce (single-node access) — sufficient for GKE Autopilot.
+# For multi-zone HA, use Filestore (NFS) with ReadWriteMany.
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bankrag-chroma-pvc
+  namespace: bankrag
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard-rwo    # GKE default SSD-backed
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bankrag-pdfs-pvc
+  namespace: bankrag
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bankrag-logs-pvc
+  namespace: bankrag
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 2Gi

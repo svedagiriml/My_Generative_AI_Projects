@@ -1,0 +1,99 @@
+version: "3.9"
+
+# ── BankRAG v2 — Full Microservices Stack ──────────────────────────────────────
+# Services: Gateway (8000) | Retriever (8001) | Generator (8002)
+#           Guardrail (8003) | Ingestion (8004) | Frontend (3000)
+#
+# Prerequisites:
+#   - Ollama running on HOST machine with model pulled:
+#       ollama pull mistral && ollama serve
+#   - Add your .env file (copy from .env.example)
+#
+# Start: docker-compose up --build
+# ─────────────────────────────────────────────────────────────────────────────
+
+x-common: &common
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.service
+  env_file: .env
+  volumes:
+    - ./data:/app/data
+  restart: unless-stopped
+  networks:
+    - bankrag
+
+services:
+
+  retriever:
+    <<: *common
+    container_name: bankrag-retriever
+    ports:
+      - "8001:8001"
+    command: python -m services.retriever.main
+    environment:
+      - RETRIEVER_URL=http://retriever:8001
+
+  generator:
+    <<: *common
+    container_name: bankrag-generator
+    ports:
+      - "8002:8002"
+    command: python -m services.generator.main
+    environment:
+      # Point to host Ollama (host.docker.internal works on Mac/Windows)
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux compatibility
+
+  guardrail:
+    <<: *common
+    container_name: bankrag-guardrail
+    ports:
+      - "8003:8003"
+    command: python -m services.guardrail.main
+
+  ingestion:
+    <<: *common
+    container_name: bankrag-ingestion
+    ports:
+      - "8004:8004"
+    command: python -m services.ingestion.main
+    volumes:
+      - ./data:/app/data          # PDFs + ChromaDB
+
+  gateway:
+    <<: *common
+    container_name: bankrag-gateway
+    ports:
+      - "8000:8000"
+    command: python -m services.gateway.main
+    depends_on:
+      - retriever
+      - generator
+      - guardrail
+      - ingestion
+    environment:
+      - RETRIEVER_URL=http://retriever:8001
+      - GENERATOR_URL=http://generator:8002
+      - GUARDRAIL_URL=http://guardrail:8003
+      - INGESTION_URL=http://ingestion:8004
+
+  frontend:
+    image: nginx:alpine
+    container_name: bankrag-ui
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - gateway
+    networks:
+      - bankrag
+
+networks:
+  bankrag:
+    driver: bridge
+
+volumes:
+  bankrag_data:

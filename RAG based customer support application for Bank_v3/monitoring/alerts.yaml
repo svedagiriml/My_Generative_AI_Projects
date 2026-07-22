@@ -1,0 +1,29 @@
+# monitoring/alerts.yaml
+# GCP Cloud Monitoring alert policies for BankRAG v3
+# Deploy with: gcloud alpha monitoring policies create --policy-from-file=monitoring/alerts.yaml
+
+displayName: "BankRAG — SLO Alerts"
+documentation:
+  content: "BankRAG microservices performance and availability alerts"
+  mimeType: "text/markdown"
+
+# ── Alert 1: Gateway P95 latency > 5 seconds ─────────────────────────────────
+conditions:
+  - displayName: "Gateway P95 latency > 5s"
+    conditionThreshold:
+      filter: >
+        resource.type="k8s_container"
+        AND resource.label.container_name="gateway"
+        AND metric.type="kubernetes.io/container/request_latencies"
+      aggregations:
+        - alignmentPeriod: "60s"
+          crossSeriesReducer: "REDUCE_PERCENTILE_95"
+          perSeriesAligner: "ALIGN_DELTA"
+      comparison: COMPARISON_GT
+      thresholdValue: 5000   # 5000 ms
+      duration: "120s"
+      trigger:
+        count: 1
+alertStrategy:
+  autoClose: "1800s"
+combiner: OR
